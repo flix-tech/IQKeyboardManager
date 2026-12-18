@@ -88,6 +88,10 @@ import UIKit
         }
     }
 
+    // Prevents re-entrant calls to adjustPosition() that can occur on iOS 27+
+    // when layoutIfNeeded() triggers a synchronous keyboardWillChangeFrameNotification.
+    internal var isAdjustingPosition: Bool = false
+
     /**
      Sets the default distance between the keyboard and the active text input view.
 

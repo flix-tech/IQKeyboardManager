@@ -108,6 +108,14 @@ import IQKeyboardCore
     // swiftlint:disable function_body_length
     internal func adjustPosition() {
 
+        // Guard against re-entrant calls. On iOS 27+, layoutIfNeeded() inside the animate block
+        // can synchronously fire keyboardWillChangeFrameNotification, which re-enters this function
+        // and causes alternating content inset values in a loop, producing keyboard flicker.
+        guard !isAdjustingPosition else { return }
+        isAdjustingPosition = true
+        defer { isAdjustingPosition = false }
+
+        //  We are unable to get textField object while keyboard showing on WKWebView's textField.  (Bug ID: #11)
         guard UIApplication.shared.applicationState == .active,
               let textInputView: any IQTextInputView = activeConfiguration.textInputView,
               let superview: UIView = textInputView.superview,
@@ -596,8 +604,13 @@ private extension IQKeyboardManager {
             if scrollView is UITableView || scrollView is UICollectionView {
                 // Skip reloading input views during interactive navigation gesture to prevent toolbar flash (Issue #2102)
                 if self.activeConfiguration.rootConfiguration?.isInteractiveGestureActive == false {
-                    // This will update the next/previous states
-                    textInputView.reloadInputViews()
+                    // On iOS 27+, reloadInputViews() inside this completion re-announces the keyboard,
+                    // which re-enters adjustPosition() in a tight loop and freezes the main thread.
+                    // The toolbar prev/next state is refreshed when the next text input becomes first responder,
+                    // so skipping the reload here is safe. (Issue #2185)
+                    if #available(iOS 27.0, *) { } else {
+                        textInputView.reloadInputViews()
+                    }
                 }
             }
         })
